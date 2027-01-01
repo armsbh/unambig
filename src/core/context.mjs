@@ -67,7 +67,7 @@ export function inferContext(masked, options = {}) {
   // Collect unambiguous DMY / MDY numeric date evidence
   /** @type {Array<{ index: number, raw: string, order: 'dmy' | 'mdy', a: number, b: number, y: number }>} */
   const dateOrderEvidence = [];
-  const numDateRe = /(?<![A-Za-z0-9/.\-])(\d{1,2})([/.\-])(\d{1,2})\2(\d{4})(?![A-Za-z0-9/.\-])/g;
+  const numDateRe = /(?<![A-Za-z0-9/.\-])(\d{1,2})([/.\-])(\d{1,2})\2(\d{4})(?![A-Za-z0-9/]|[.\-]\d)/g;
   while ((m = numDateRe.exec(masked)) !== null) {
     const a = Number(m[1]);
     const b = Number(m[3]);
@@ -144,7 +144,7 @@ export function inferContext(masked, options = {}) {
   // Number separator style evidence
   /** @type {Array<{ index: number, raw: string, style: 'us' | 'eu' }>} */
   const numberStyleEvidence = [];
-  const mixedNumRe = /(?<![A-Za-z0-9.,])(\d{1,3}(?:,\d{3})+\.\d+|\d{1,3}(?:\.\d{3})+,\d+)(?![A-Za-z0-9.,])/g;
+  const mixedNumRe = /(?<![A-Za-z0-9.,])(\d{1,3}(?:,\d{3})+\.\d+|\d{1,3}(?:\.\d{3})+,\d+)(?![A-Za-z0-9]|[.,]\d)/g;
   while ((m = mixedNumRe.exec(masked)) !== null) {
     const s = m[1];
     const style = s.lastIndexOf('.') > s.lastIndexOf(',') ? 'us' : 'eu';

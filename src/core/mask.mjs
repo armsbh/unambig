@@ -205,8 +205,10 @@ export function maskText(text, options = {}) {
   maskPattern(/\b(?:\d{1,3}\.){3}\d{1,3}(?:\/\d{1,2}|:\d{1,5})?\b/g);
   // Windows file paths like C:\foo\bar or D:/baz/qux
   maskPattern(/\b[A-Za-z]:[\\/][^\s"'<>|]+/g);
-  // Unix-like paths with >= 2 segments containing non-date-like alpha segments or starting with ./ / ~/ ../
-  maskPattern(/(?<![A-Za-z0-9])(?:\.{1,2}|~)?\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+(?:\.[A-Za-z0-9]+)?/g);
+  // Unix-like paths: require ./ ../ ~/ prefix, OR at least one alphabetic segment
+  // so numeric dates like 14/03/2027 are never mistaken for "/03/2027" file paths.
+  maskPattern(/(?<![A-Za-z0-9])(?:\.{1,2}|~)\/[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*(?:\.[A-Za-z0-9]+)?/g);
+  maskPattern(/(?<![A-Za-z0-9])\/(?=[A-Za-z0-9._/-]*[A-Za-z])[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)+(?:\.[A-Za-z0-9]+)?/g);
   // Relative code paths like src/foo/bar.mjs
   maskPattern(/\b[A-Za-z][A-Za-z0-9._-]*\/[A-Za-z0-9._-]+\/[A-Za-z0-9._/-]+\b/g);
   // ISO 8601 full timestamps stay visible (handled by rules so we know exact anchor),

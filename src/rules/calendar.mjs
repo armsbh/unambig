@@ -268,7 +268,7 @@ export function runCalendarRules({ masked, lineIndex, ctx, emit }) {
   }
 
   // --- CAL001 (numeric 4-digit) & CAL004 (locale-ambiguous numeric date) ---
-  const numDate4Re = /(?<![A-Za-z0-9/.\-])(\d{1,2})([/.\-])(\d{1,2})\2(\d{4})(?![A-Za-z0-9/.\-])/g;
+  const numDate4Re = /(?<![A-Za-z0-9/.\-])(\d{1,2})([/.\-])(\d{1,2})\2(\d{4})(?![A-Za-z0-9/]|[.\-]\d)/g;
   while ((m = numDate4Re.exec(masked)) !== null) {
     const a = Number(m[1]);
     const sep = m[2];
@@ -331,7 +331,7 @@ export function runCalendarRules({ masked, lineIndex, ctx, emit }) {
   }
 
   // --- CAL005: Two-digit year ambiguity (e.g., 03/04/05, 05/06/27) ---
-  const numDate2Re = /(?<![A-Za-z0-9/.\-])(\d{2})([/\-])(\d{2})\2(\d{2})(?![A-Za-z0-9/.\-])/g;
+  const numDate2Re = /(?<![A-Za-z0-9/.\-])(\d{2})([/\-])(\d{2})\2(\d{2})(?![A-Za-z0-9/]|[.\-]\d)/g;
   while ((m = numDate2Re.exec(masked)) !== null) {
     const a = Number(m[1]);
     const b = Number(m[3]);
@@ -425,7 +425,7 @@ export function runCalendarRules({ masked, lineIndex, ctx, emit }) {
   // --- CAL009: Ambiguous fiscal year / quarter ---
   const fyRe = /\b(Q[1-4]\s*(?:FY\s*'?\d{2,4})?|FY\s*'?\d{2,4}(?:\s*[-–/]\s*\d{2,4})?)\b/gi;
   while ((m = fyRe.exec(masked)) !== null) {
-    const raw = m[0];
+    const raw = m[0].trimEnd();
     // Skip explicit range like FY 2026-27 (Wait: FY 2026-27 still varies Apr-Mar vs Jul-Jun, unless clarified nearby!)
     const window = masked.slice(Math.max(0, m.index - 20), Math.min(masked.length, m.index + raw.length + 55));
     if (/(?:Apr(?:il)?\s*[–-]\s*Mar|Oct(?:ober)?\s*[–-]\s*Sep|Jul(?:y)?\s*[–-]\s*Jun|Jan(?:uary)?\s*[–-]\s*Dec|calendar\s+(?:year|Q[1-4])|India\s+FY|US\s+federal\s+FY)/i.test(window)) {

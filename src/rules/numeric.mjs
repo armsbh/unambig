@@ -39,7 +39,7 @@ export function runNumericRules({ masked, ctx, emit }) {
 
   // --- NUM002 (strict): Ambiguous single separator (1,234 or 1.234) ---
   // --- NUM003: Malformed digit grouping (1,23,4567) ---
-  const numTokenRe = /(?<![A-Za-z0-9.,/])(\d[\d.,]*\d)(?![A-Za-z0-9.,/])/g;
+  const numTokenRe = /(?<![A-Za-z0-9.,/])(\d[\d.,]*\d)(?![A-Za-z0-9/]|[.,]\d)/g;
   while ((m = numTokenRe.exec(masked)) !== null) {
     const raw = m[1];
     // Skip dates already handled (e.g. 03.04.2027 has 4-digit last segment)
@@ -84,12 +84,21 @@ export function runNumericRules({ masked, ctx, emit }) {
   }
 
   // --- NUM004: Scale conversion math error ---
-  // Matches: "[cur1] NUM1 SCALE1 (=/≈/~|or|() [cur2] NUM2 [SCALE2] [)]"
-  // e.g. "10 lakh (100,000)", "1.5 crore = 1.5 million", "1 million (100 lakh)"
-  const eqRe = new RegExp(
-    `([₹$€£¥]|INR|USD|EUR|GBP)?\\s*(\\d[\\d.,]*)\\s*(${SCALE_PATTERN})\\b\\s*(?:\\(\\s*(?:≈|~|=|about|around|or|i\\.e\\.,?)?\\s*|=|≈)\\s*([₹$€£¥]|INR|USD|EUR|GBP)?\\s*(\\d[\\d.,]*)\\s*(${SCALE_PATTERN})?\\b`,
-    'gi'
-  );
+  // Matches either:
+  //   (a) parenthetical identity: "[cur1] NUM1 SCALE1 ([≈~=about around or] [cur2] NUM2 [SCALE2])"
+  //   (b) inline equation:        "[cur1] NUM1 SCALE1 (=|≈) [cur2] NUM2 [SCALE2]"
+  // Requiring ")" on form (a) prevents mis-pairing "$5 crore (1.5 crore = 1.5 million)".
+  const eqPatterns = [
+    new RegExp(
+      `([₹$€£¥]|INR|USD|EUR|GBP)?\\s*(\\d[\\d.,]*)\\s*(${SCALE_PATTERN})\\b\\s*\\(\\s*(?:≈|~|=|about|around|or|i\\.e\\.,?)?\\s*([₹$€£¥]|INR|USD|EUR|GBP)?\\s*(\\d[\\d.,]*)\\s*(${SCALE_PATTERN})?\\s*\\)`,
+      'gi'
+    ),
+    new RegExp(
+      `([₹$€£¥]|INR|USD|EUR|GBP)?\\s*(\\d[\\d.,]*)\\s*(${SCALE_PATTERN})\\b\\s*(?:=|≈)\\s*([₹$€£¥]|INR|USD|EUR|GBP)?\\s*(\\d[\\d.,]*)\\s*(${SCALE_PATTERN})?\\b`,
+      'gi'
+    ),
+  ];
+  for (const eqRe of eqPatterns) {
   while ((m = eqRe.exec(masked)) !== null) {
     const cur1 = (m[1] ?? '').trim().toUpperCase();
     const rawNum1 = m[2];
@@ -145,6 +154,7 @@ export function runNumericRules({ masked, ctx, emit }) {
         meta: { expected: expectedNumStr, actual: rawNum2 },
       });
     }
+  }
   }
 
   // --- NUM005: Regional Indian scale unit without international equivalent ---

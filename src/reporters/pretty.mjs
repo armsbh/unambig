@@ -51,10 +51,12 @@ export function formatPretty(entries, options = {}) {
         d.severity === 'warning' ? c.yellow('WARN ') :
         c.cyan('INFO ');
       const fixTag = d.autoFixable ? ` ${c.green('[fixable]')}` : '';
-      const loc = c.gray(`${d.line}:${d.column}`);
+      const loc = result.format === 'csv'
+        ? c.gray(`row ${d.line}, col ${d.column}`)
+        : c.gray(`${d.line}:${d.column}`);
       out.push(`  ${badge} ${c.bold(d.ruleId)}  ${loc}  ${d.message}${fixTag}`);
 
-      if (lineIndex && d.line >= 1 && d.line <= lineIndex.lineCount && d.raw) {
+      if (lineIndex && d.line >= 1 && d.line <= lineIndex.lineCount && d.raw && result.format !== 'csv') {
         const lineStr = lineIndex.lineText(d.line);
         if (lineStr.length <= 160) {
           const colStart = Math.max(0, d.column - 1);

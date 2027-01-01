@@ -92,7 +92,8 @@ export function resolveUnitKey(raw) {
   if (s === 'degF' || s === 'F') return '°F';
   if (s === 'degK' || s === 'K') return 'K';
   if (Object.hasOwn(UNITS, s)) return s;
-  const lower = s.toLowerCase();
+  const lower = s.toLowerCase().replace(/\s+/g, ' ');
+  if (Object.hasOwn(UNITS, lower)) return lower;
   if (lower === 'miles' || lower === 'mile') return 'mi';
   if (lower === 'kilometers' || lower === 'kilometer' || lower === 'kilometres') return 'km';
   if (lower === 'meters' || lower === 'meter' || lower === 'metres') return 'm';

@@ -155,6 +155,9 @@ export function lintIcs(icsContent, options = {}) {
 
   /** @param {any} d */
   const emit = (d) => {
+    const lineText = d.rawLine ?? '';
+    const idx = d.raw && lineText ? lineText.indexOf(d.raw) : -1;
+    const col = idx >= 0 ? idx + 1 : 1;
     diagnostics.push({
       ruleId: d.ruleId,
       category: d.category ?? 'ics',
@@ -162,9 +165,9 @@ export function lintIcs(icsContent, options = {}) {
       start: 0,
       end: 0,
       line: d.line ?? 1,
-      column: 1,
+      column: col,
       endLine: d.line ?? 1,
-      endColumn: (d.raw ?? '').length + 1,
+      endColumn: col + (d.raw ?? '').length,
       raw: d.raw ?? '',
       message: d.message,
       explanation: d.explanation ?? '',
@@ -340,6 +343,7 @@ export function lintIcs(icsContent, options = {}) {
             severity: 'error',
             line: summaryProp?.line ?? startProp.line,
             raw: title,
+            rawLine: summaryProp?.raw ?? '',
             message: `Event summary says "${wdMention[1]}", but DTSTART is ${WEEKDAYS[actualWd]} (${local.date} ${local.time} ${local.label}).`,
             explanation: 'Happens frequently when rescheduling a calendar event without editing the title.',
             suggestion: `Update summary to "${WEEKDAYS[actualWd]}" or verify DTSTART.`,

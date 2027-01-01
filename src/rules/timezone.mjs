@@ -318,10 +318,10 @@ export function runTimezoneRules({ masked, lineIndex, ctx, emit }) {
       };
 
       const errIntended = modDiff(peerWrittenMinutes, expectedLocalIntended);
-      const errLiteral = modDiff(peerWrittenMinutes, expectedLocalLiteral);
-      // Use intended comparison unless literal matches cleanly and base wasn't mismatched
-      const err = baseMismatch && Math.abs(errLiteral) < Math.abs(errIntended) ? errLiteral : errIntended;
-      const expectedLocal = err === errLiteral ? expectedLocalLiteral : expectedLocalIntended;
+      // Always verify against the zone's actual seasonal offset on the anchor date so that
+      // TZ001 (EST -> EDT) and TZ005 (peer time) converge to the exact fixed point in ONE pass.
+      const err = errIntended;
+      const expectedLocal = expectedLocalIntended;
 
       if (Math.abs(err) >= 1) {
         const expectedTime = formatLike(expectedLocal, peer.clock.is12h);
