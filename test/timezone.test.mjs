@@ -85,3 +85,46 @@ test('TZ007 and TZ009 flag inverted time ranges and invalid UTC offsets', () => 
   assert.equal(res.diagnostics.filter((d) => d.ruleId === 'TZ007').length, 1);
   assert.equal(res.diagnostics.filter((d) => d.ruleId === 'TZ009').length, 1);
 });
+
+test('DST checks use the meeting instant in both directions, including a different local date', () => {
+  for (const text of [
+    'March 14, 2027 at 1:30 AM EST / 6:30 AM UTC',
+    'March 14, 2027 at 1:30 AM America/New_York / 6:30 AM UTC',
+    'March 14, 2027 at 6:30 AM UTC / 1:30 AM ET',
+    'March 14, 2027 at 4:30 AM UTC / 11:30 PM EST (previous day)',
+    'March 14, 2027 at 3:30 AM EDT / 7:30 AM UTC',
+    'October 3, 2027 at 1:30 AM AEST / 15:30 UTC (previous day)',
+  ]) {
+    const result = fixText(text);
+    assert.equal(result.fixed, text);
+    assert.deepEqual(result.before.diagnostics, [], text);
+  }
+});
+
+test('nonexistent and repeated local times require a human decision before automatic conversion', () => {
+  for (const [text, rule] of [
+    ['March 14, 2027 at 2:30 AM EST / 7:30 AM UTC', 'TZ003'],
+    ['November 7, 2027 at 1:30 AM EDT / 5:30 AM UTC', 'TZ004'],
+    ['November 7, 2027 at 6:30 AM UTC / 1:30 AM America/New_York', 'TZ004'],
+  ]) {
+    const result = fixText(text);
+    assert.equal(result.fixed, text);
+    assert.deepEqual(result.before.diagnostics.map(d => d.ruleId), [rule]);
+  }
+});
+
+test('DST corrections use consistent labels and times when a peer crosses the transition', () => {
+  const result = fixText('March 14, 2027 at 7:30 AM UTC / 1:30 AM EST');
+  assert.equal(result.fixed, 'March 14, 2027 at 7:30 AM UTC / 3:30 AM EDT');
+  assert.deepEqual(result.after.diagnostics, []);
+  assert.match(result.before.diagnostics.find(d => d.ruleId === 'TZ005').message, /3:30 AM EDT/);
+});
+
+test('repeated lookups keep distinct offsets across a DST boundary and across zones', () => {
+  const boundary = Date.UTC(2027, 2, 14, 7);
+  for (let i = 0; i < 2; i++) {
+    assert.equal(getZoneOffsetMinutes(boundary - 1, 'America/New_York'), -300);
+    assert.equal(getZoneOffsetMinutes(boundary, 'America/New_York'), -240);
+    assert.equal(getZoneOffsetMinutes(boundary, 'Asia/Kolkata'), 330);
+  }
+});
