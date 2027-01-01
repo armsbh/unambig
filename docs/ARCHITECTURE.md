@@ -46,6 +46,6 @@ All date math executes in integer UTC epoch days or explicit IANA zones via `Int
 
 ## Security Model
 
-- `server.mjs` binds strictly to `127.0.0.1`, sets strict CSP headers (`default-src 'self'`), enforces static path containment (prevents directory traversal), limits request payload size (2 MB), and never executes user input or shell commands.
+- `server.mjs` binds strictly to `127.0.0.1`, sets strict CSP headers (`default-src 'self'`), enforces static path containment (prevents directory traversal), limits request payload size (2 MiB), and never executes user input or shell commands.
 - `cli.mjs` `--staged` uses `execFileSync('git', [...])` without shell interpolation.
 - `.csv` formula-injection detection is read-only and never evaluates formulas.

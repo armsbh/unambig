@@ -1,0 +1,8 @@
+Vendor Settlement Memo (FY27)
+
+Batch A cleared 14/03/2027 — amount: 1,250.50
+Batch B cleared 03/28/2027 — amount: 1.250,50
+Batch C cleared 04/05/2027 — amount: 1,23,4567
+Reserve pool: 10 lakh (100,000)
+Retainer fee: Rs. 50,000 due within 10 days.
+Fuel cap: 20 gal; energy cap: 500 cal.
