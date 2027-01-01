@@ -5,7 +5,6 @@
  */
 
 import {
-  lintText,
   fixText,
   lintIcs,
   lintCsv,
@@ -17,9 +16,9 @@ import {
   convertNumberExpr,
   convertUnit,
   formatMeasure,
-} from '/src/index.mjs';
-import { formatSarif } from '/src/reporters/sarif.mjs';
-import { formatMarkdown } from '/src/reporters/markdown.mjs';
+} from '../src/index.mjs';
+import { formatSarif } from '../src/reporters/sarif.mjs';
+import { formatMarkdown } from '../src/reporters/markdown.mjs';
 import { TEXT_PRESETS, SAMPLE_ICS, SAMPLE_CSV } from './presets.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -46,10 +45,9 @@ const UNIT_OPTIONS = [
 
 const state = {
   view: 'text',
-  sevFilter: 'all',
+  undo: null,
   editorMode: 'edit',
   selectedIndex: -1,
-  lastResult: null,
   lastFix: null,
 };
 
@@ -71,26 +69,41 @@ function showToast(msg) {
 
 /* Theme toggle */
 function initTheme() {
-  const stored = localStorage.getItem('unambig-theme');
-  const preferred = stored ?? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  document.documentElement.dataset.theme = preferred;
+  const key = location.hostname === 'armsb.sheshlabs.com' ? 'armsb-theme' : 'unambig-theme';
+  let saved;
+  try { saved = localStorage.getItem(key); } catch {}
+  const root = document.documentElement;
+  root.dataset.theme = saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
   $('themeToggle').addEventListener('click', () => {
-    const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem('unambig-theme', next);
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+    try { localStorage.setItem(key, root.dataset.theme); } catch {}
   });
+}
+
+function today() {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 }
 
 /* Tabs & routing */
 function setView(view) {
   state.view = view;
   for (const btn of document.querySelectorAll('.nav-tab')) {
-    btn.setAttribute('aria-selected', btn.dataset.view === view ? 'true' : 'false');
+    if (btn.dataset.view === view) btn.setAttribute('aria-current', 'page');
+    else btn.removeAttribute('aria-current');
   }
   for (const sec of document.querySelectorAll('.view')) {
     sec.classList.toggle('active', sec.id === `view-${view}`);
   }
-  if (location.hash !== `#${view}`) history.replaceState(null, '', `#${view}`);
+  $('settings').open = false;
+  if (view === 'ics') runIcsAudit();
+  if (view === 'csv') runCsvAudit();
+  if (view === 'convert') {
+    runResolver();
+    runNumberConverter();
+    runUnitConverter();
+  }
+  if (view === 'rules') renderRules();
 }
 
 /* Highlight overlay synced to textarea */
@@ -143,7 +156,7 @@ function renderDiff(diffStr) {
 function getLintOptions() {
   return {
     profile: $('profileSelect').value,
-    refDate: $('refDateInput').value || '2027-01-01',
+    refDate: $('refDateInput').value || today(),
     dateOrder: $('dateOrderSelect').value,
     audiences: ['America/New_York', 'Europe/London', 'Asia/Kolkata', 'UTC'],
   };
@@ -152,99 +165,89 @@ function getLintOptions() {
 function runTextAudit() {
   const input = $('editorInput').value;
   const t0 = performance.now();
-  const opts = getLintOptions();
-  const fixRes = fixText(input, opts);
-  const res = fixRes.before;
+  const fix = fixText(input, getLintOptions());
+  state.lastFix = fix;
+  const result = fix.before;
+  const { total } = result.counts;
   const elapsed = Math.max(0.1, performance.now() - t0).toFixed(1);
-
-  state.lastResult = res;
-  state.lastFix = fixRes;
-
-  const filtered = res.diagnostics.filter(
-    (d) => state.sevFilter === 'all' || d.severity === state.sevFilter
-  );
-
-  // Score
-  const scoreEl = $('scoreNum');
-  scoreEl.textContent = String(res.score);
-  scoreEl.className = `score-num ${res.score >= 90 ? 'score-good' : res.score >= 70 ? 'score-mid' : 'score-bad'}`;
-  $('scoreGrade').textContent = `/ 100 · ${res.grade}`;
-
-  const { error, warning, info, total, autoFixable } = res.counts;
-  const parts = [];
-  if (error) parts.push(`${error} error${error === 1 ? '' : 's'}`);
-  if (warning) parts.push(`${warning} warning${warning === 1 ? '' : 's'}`);
-  if (info) parts.push(`${info} info`);
-  $('countsLine').textContent = total === 0 ? '0 findings' : parts.join(' · ');
-  $('fixableLine').textContent = `${autoFixable} auto-fixable`;
-  $('fixBtn').disabled = autoFixable === 0;
-  $('fixBtn').textContent = autoFixable > 0 ? `Apply ${autoFixable} safe fix${autoFixable === 1 ? '' : 'es'}` : 'Apply safe fixes';
-
-  // Context strip
-  const ctx = res.context;
-  const ctxBits = [
-    `Dates: <strong>${escapeHtml(ctx.inferredDateOrder)}</strong>`,
-    `Numbers: <strong>${escapeHtml(ctx.inferredNumberStyle)}</strong>`,
-    `Currencies: <strong>${ctx.explicitCurrencies.length ? escapeHtml(ctx.explicitCurrencies.join(', ')) : 'none declared'}</strong>`,
-  ];
-  if (ctx.regionHints.length) {
-    ctxBits.push(`Regions: <strong>${escapeHtml(ctx.regionHints.join(', '))}</strong>`);
-  }
-  $('contextItems').innerHTML = ctxBits.map((b) => `<span class="context-item">${b}</span>`).join('');
-  $('latencyLabel').textContent = `${elapsed} ms · offline`;
-
-  renderHighlights(input, res.diagnostics);
+  $('scoreNum').textContent = input.trim() ? `Clarity ${result.score}/100` : 'Ready';
+  $('latencyLabel').textContent = `${elapsed} ms · local`;
+  $('countsLine').textContent = String(total);
+  $('countsLine').setAttribute('aria-label', `${total} findings`);
+  $('fixBtn').disabled = !fix.changed;
+  $('previewBtn').disabled = !fix.changed;
+  $('fixBtn').textContent = fix.changed
+    ? `Apply ${fix.appliedCount} fix${fix.appliedCount === 1 ? '' : 'es'}` : 'Apply fixes';
+  $('clearBtn').disabled = !input;
+  $('copyBtn').disabled = !input;
+  $('undoBtn').hidden = !state.undo;
+  const ctx = result.context;
+  $('contextItems').textContent = `Detected date order: ${ctx.inferredDateOrder}. Number style: ${ctx.inferredNumberStyle}.`;
+  renderHighlights(input, result.diagnostics);
+  $('highlightLayer').scrollTop = $('editorInput').scrollTop;
   if (state.editorMode === 'diff') {
-    renderDiff(fixRes.diff);
+    if (!fix.changed) setEditorMode('edit');
+    else renderDiff(fix.diff);
   }
+  renderFindings();
+}
 
-  // Findings list
-  const listEl = $('findingsList');
-  if (filtered.length === 0) {
-    listEl.innerHTML = `<li class="empty-state">${total === 0 ? 'No ambiguities detected under this profile.' : 'No findings match the selected severity filter.'}</li>`;
-    return;
-  }
+function dateChoices(d) {
+  if (d.ruleId !== 'CAL004' || d.autoFixable) return [];
+  return d.candidates.map(c => /^(.*) \((\d{4}-\d{2}-\d{2})\)$/.exec(c))
+    .filter(Boolean).map(([, label, value]) => ({ label, value }));
+}
 
-  listEl.innerHTML = filtered
-    .map((d) => {
-      const globalIdx = res.diagnostics.indexOf(d);
-      const sevLabel = d.severity === 'error' ? 'Error' : d.severity === 'warning' ? 'Warning' : 'Info';
-      return `<li class="finding-row${state.selectedIndex === globalIdx ? ' selected' : ''}" data-idx="${globalIdx}">
-        <div class="finding-meta">
-          <span class="finding-id"><span class="sev-${d.severity}">${sevLabel}</span> · ${escapeHtml(d.ruleId)}</span>
-          <span class="finding-loc">Line ${d.line}:${d.column}${d.autoFixable ? ' · fixable' : ''}</span>
-        </div>
-        <p class="finding-msg">${escapeHtml(d.message)}</p>
-        ${d.explanation ? `<p class="finding-detail">${escapeHtml(d.explanation)}</p>` : ''}
-        ${d.suggestion ? `<p class="finding-fix">${escapeHtml(d.suggestion)}</p>` : ''}
+function renderFindings() {
+  const { diagnostics } = state.lastFix.before;
+  const list = $('findingsList');
+  const filter = $('filterSelect').value;
+  list.innerHTML = diagnostics.map((d, i) => {
+    if (filter !== 'all' && filter !== d.severity) return '';
+    const choices = dateChoices(d);
+    const message = choices.length ? `Which date did you mean by ${d.raw}?` : d.message;
+    const options = choices.length ? choices : d.autoFixable && d.replacement != null
+      ? [{ label: `${d.raw} → ${d.replacement}`, value: d.replacement }] : [];
+    return `<li class="finding-row${i === state.selectedIndex ? ' selected' : ''}" data-idx="${i}">
+      <button type="button" class="locate" title="Select this text in the editor">
+        <span class="finding-meta"><span class="sev-${d.severity}">● ${d.severity}</span> ${d.ruleId} <span>Line ${d.line} ↖</span></span>
+        <span class="finding-msg">${escapeHtml(message)}</span>
+      </button>
+      ${options.length ? options.map(({label, value}) =>
+        `<button class="replacement" data-value="${escapeHtml(value)}" title="Replace selected text">${escapeHtml(label)}</button>`
+      ).join('') : `<p class="finding-detail">${escapeHtml(d.suggestion)}</p>`}
       </li>`;
-    })
-    .join('');
+  }).join('') || `<li class="empty-state">${diagnostics.length ? 'No findings for this filter.' :
+    $('editorInput').value.trim() ? 'No issues found with these settings.' : 'Paste a draft or load an example to begin.'}</li>`;
+}
 
-  for (const li of listEl.querySelectorAll('.finding-row')) {
-    li.addEventListener('click', () => {
-      const idx = Number(li.dataset.idx);
-      state.selectedIndex = idx;
-      const diag = res.diagnostics[idx];
-      if (state.editorMode === 'diff') setEditorMode('edit');
-      const ta = $('editorInput');
-      ta.focus();
-      ta.setSelectionRange(diag.start, diag.end);
-      renderHighlights(ta.value, res.diagnostics);
-      for (const row of listEl.querySelectorAll('.finding-row')) {
-        row.classList.toggle('selected', Number(row.dataset.idx) === idx);
-      }
-    });
-  }
+function replaceDraft(text) {
+  const editor = $('editorInput');
+  if (text === editor.value) return;
+  state.undo = { text: editor.value, preset: $('presetSelect').value,
+    profile: $('profileSelect').value, ref: $('refDateInput').value, order: $('dateOrderSelect').value };
+  editor.value = text;
+  $('presetSelect').value = '';
+  resetEditor();
+}
+
+function resetEditor() {
+  state.selectedIndex = -1;
+  $('filterSelect').value = 'all';
+  setEditorMode('edit');
+  runTextAudit();
+  $('findingsList').scrollTop = 0;
 }
 
 function setEditorMode(mode) {
   state.editorMode = mode;
-  $('modeEditBtn').setAttribute('aria-pressed', mode === 'edit' ? 'true' : 'false');
-  $('modeDiffBtn').setAttribute('aria-pressed', mode === 'diff' ? 'true' : 'false');
-  $('editorStack').classList.toggle('hidden', mode !== 'edit');
-  $('diffPane').classList.toggle('hidden', mode !== 'diff');
-  if (mode === 'diff' && state.lastFix) renderDiff(state.lastFix.diff);
+  const preview = mode === 'diff';
+  $('copyBtn').textContent = preview ? 'Copy fixed' : 'Copy';
+  $('previewBtn').textContent = preview ? 'Edit' : 'Preview fixes';
+  $('previewBtn').setAttribute('aria-pressed', String(preview));
+  $('editorStack').classList.toggle('hidden', preview);
+  $('diffPane').classList.toggle('hidden', !preview);
+  if (preview) renderDiff(state.lastFix.diff);
 }
 
 /* ICS tab */
@@ -277,7 +280,11 @@ function runIcsAudit() {
 
 /* CSV tab */
 function runCsvAudit() {
-  const res = lintCsv($('csvInput').value, { filename: 'export.csv' });
+  const content = $('csvInput').value;
+  const header = content.split(/\r?\n/, 1)[0];
+  const tsv = $('separator').value === 'tab' ||
+    ($('separator').value === 'auto' && header.includes('\t'));
+  const res = lintCsv(content, { filename: tsv ? 'export.tsv' : 'export.csv' });
   $('csvSummaryHeading').textContent = `Column audit (${res.score}/100 · ${res.rowCount} rows, ${res.columnCount} cols)`;
   let html = '';
   if (res.diagnostics.length > 0) {
@@ -320,6 +327,10 @@ function runResolver() {
 
   let utcMs = null;
   let banner = '';
+  if (/^(IST|BST|CST|AST|MST)$/i.test(zone)) {
+    $('resolveOutput').textContent = 'This abbreviation has multiple meanings. Enter a city zone such as Asia/Kolkata or a UTC offset.';
+    return;
+  }
   if (isValidIanaZone(zone)) {
     const r = resolveLocalTime(y, mo, d, h, mi, zone);
     if (r.status === 'gap') {
@@ -365,7 +376,8 @@ function runNumberConverter() {
 }
 
 function runUnitConverter() {
-  const val = Number($('unitVal').value);
+  const val = $('unitVal').valueAsNumber;
+  if (!Number.isFinite(val)) { $('unitConvOutput').textContent = 'Enter a number.'; return; }
   const from = $('unitFrom').value;
   const to = $('unitTo').value;
   const res = convertUnit(val, from, to);
@@ -386,6 +398,10 @@ function renderRules() {
     return `${r.id} ${r.title} ${r.summary} ${r.rationale}`.toLowerCase().includes(q);
   });
   $('rulesTitle').textContent = `Rule reference (${filtered.length} of ${RULE_CATALOG.length})`;
+  if (!filtered.length) {
+    $('rulesList').textContent = 'No matching rules. Try a different word or category.';
+    return;
+  }
   $('rulesList').innerHTML = filtered
     .map(
       (r) => `<div class="rule-item">
@@ -413,7 +429,7 @@ function wireFileDrop(textareaId, inputId, onLoad) {
     const file = fi.files?.[0];
     if (!file) return;
     ta.value = await file.text();
-    onLoad();
+    onLoad(file);
   });
   ta.addEventListener('dragover', (e) => { e.preventDefault(); ta.classList.add('dragover'); });
   ta.addEventListener('dragleave', () => ta.classList.remove('dragover'));
@@ -423,82 +439,104 @@ function wireFileDrop(textareaId, inputId, onLoad) {
     const file = e.dataTransfer?.files?.[0];
     if (!file) return;
     ta.value = await file.text();
-    onLoad();
+    onLoad(file);
   });
 }
 
 function init() {
   initTheme();
 
-  // Populate presets
   const presetSel = $('presetSelect');
-  presetSel.innerHTML = TEXT_PRESETS.map((p) => `<option value="${p.id}">${escapeHtml(p.label)}</option>`).join('');
-  presetSel.addEventListener('change', () => {
-    const p = TEXT_PRESETS.find((x) => x.id === presetSel.value);
-    if (!p) return;
-    $('editorInput').value = p.text;
-    $('profileSelect').value = p.profile;
-    $('refDateInput').value = p.refDate;
-    state.selectedIndex = -1;
-    setEditorMode('edit');
-    runTextAudit();
-  });
-
-  // Load initial preset
-  const first = TEXT_PRESETS[0];
-  $('editorInput').value = first.text;
-  $('profileSelect').value = first.profile;
-  $('refDateInput').value = first.refDate;
-
-  // Navigation tabs
-  for (const btn of document.querySelectorAll('.nav-tab')) {
-    btn.addEventListener('click', () => setView(btn.dataset.view));
-  }
-  const initialHash = location.hash.replace('#', '');
-  if (['text', 'ics', 'csv', 'convert', 'rules'].includes(initialHash)) {
-    setView(initialHash);
-  }
-
-  // Editor listeners
+  presetSel.add(new Option('Your draft', '', false, false));
+  presetSel.options[0].disabled = true;
+  for (const p of TEXT_PRESETS) presetSel.add(new Option(p.label, p.id));
   const ta = $('editorInput');
+  function loadExample(p) {
+    if (state.lastFix) replaceDraft(p.text);
+    else ta.value = p.text;
+    presetSel.value = p.id;
+    $('profileSelect').value = p.profile;
+    $('refDateInput').value = p.refDate || today();
+    $('dateOrderSelect').value = 'auto';
+    resetEditor();
+  }
+  presetSel.addEventListener('change', () => {
+    const p = TEXT_PRESETS.find(item => item.id === presetSel.value);
+    // The select already reflects the new choice when the event fires.
+    const previous = TEXT_PRESETS.find(item => item.text === ta.value);
+    presetSel.value = previous?.id ?? '';
+    loadExample(p);
+  });
+  loadExample(TEXT_PRESETS.find(p => p.id === location.hash.slice(1)) ?? TEXT_PRESETS[0]);
+
+  const route = () => setView([...document.querySelectorAll('.nav-tab')]
+    .find(a => a.hash === location.hash)?.dataset.view || 'text');
+  window.addEventListener('hashchange', route);
   ta.addEventListener('input', () => {
-    state.selectedIndex = -1;
-    runTextAudit();
+    state.undo = null;
+    presetSel.value = '';
+    resetEditor();
   });
   ta.addEventListener('scroll', () => {
     $('highlightLayer').scrollTop = ta.scrollTop;
     $('highlightLayer').scrollLeft = ta.scrollLeft;
   });
-  $('profileSelect').addEventListener('change', runTextAudit);
-  $('refDateInput').addEventListener('change', runTextAudit);
-  $('dateOrderSelect').addEventListener('change', runTextAudit);
-
-  $('modeEditBtn').addEventListener('click', () => setEditorMode('edit'));
-  $('modeDiffBtn').addEventListener('click', () => setEditorMode('diff'));
-
-  for (const btn of document.querySelectorAll('[data-sev]')) {
-    btn.addEventListener('click', () => {
-      state.sevFilter = btn.dataset.sev;
-      for (const b of document.querySelectorAll('[data-sev]')) {
-        b.setAttribute('aria-pressed', b === btn ? 'true' : 'false');
-      }
-      runTextAudit();
-    });
-  }
-
-  $('fixBtn').addEventListener('click', () => {
-    if (!state.lastFix || !state.lastFix.changed) return;
-    const count = state.lastFix.appliedCount;
-    $('editorInput').value = state.lastFix.fixed;
+  $('settings').addEventListener('change', () => {
     state.selectedIndex = -1;
-    setEditorMode('edit');
     runTextAudit();
-    showToast(`Applied ${count} deterministic fix${count === 1 ? '' : 'es'}.`);
+  });
+  document.addEventListener('click', e => {
+    if (!$('settings').contains(e.target)) $('settings').open = false;
+  });
+  $('filterSelect').addEventListener('change', renderFindings);
+  $('previewBtn').addEventListener('click', () => setEditorMode(state.editorMode === 'edit' ? 'diff' : 'edit'));
+  $('clearBtn').addEventListener('click', () => {
+    replaceDraft('');
+    $('refDateInput').value = today();
+    runTextAudit();
+    ta.focus();
+  });
+  $('undoBtn').addEventListener('click', () => {
+    const prev = state.undo;
+    if (!prev) return;
+    ta.value = prev.text;
+    presetSel.value = prev.preset;
+    $('profileSelect').value = prev.profile;
+    $('refDateInput').value = prev.ref;
+    $('dateOrderSelect').value = prev.order;
+    state.undo = null;
+    resetEditor();
+  });
+  $('findingsList').addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const index = Number(btn.closest('li').dataset.idx);
+    const { diagnostics } = state.lastFix.before;
+    const d = diagnostics[index];
+    if (btn.hasAttribute('data-value')) {
+      replaceDraft(ta.value.slice(0, d.start) + btn.dataset.value + ta.value.slice(d.end));
+      showToast('Draft updated. Undo to restore it.');
+      return;
+    }
+    state.selectedIndex = index;
+    setEditorMode('edit');
+    ta.focus();
+    ta.setSelectionRange(d.start, d.end);
+    renderHighlights(ta.value, diagnostics);
+    const mark = $('highlightLayer').querySelector('.hl-active');
+    if (mark) ta.scrollTop = Math.max(0, mark.offsetTop - ta.clientHeight / 3);
+    $('highlightLayer').scrollTop = ta.scrollTop;
+    renderFindings();
+  });
+  $('fixBtn').addEventListener('click', () => {
+    if (!state.lastFix.changed) return;
+    replaceDraft(state.lastFix.fixed);
+    showToast('Fixes applied. Review the changes before sending.');
   });
 
   $('copyBtn').addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText($('editorInput').value);
+      await navigator.clipboard.writeText(state.editorMode === 'diff' ? state.lastFix.fixed : ta.value);
       showToast('Copied text to clipboard.');
     } catch {
       showToast('Select text and copy manually.');
@@ -508,12 +546,12 @@ function init() {
   $('exportSelect').addEventListener('change', (e) => {
     const fmt = e.target.value;
     e.target.value = '';
-    if (!fmt || !state.lastResult) return;
+    if (!fmt || !state.lastFix.before) return;
     let body = '';
     let ext = fmt;
-    if (fmt === 'json') body = JSON.stringify(state.lastResult, null, 2);
-    else if (fmt === 'sarif') body = formatSarif([state.lastResult]);
-    else if (fmt === 'markdown') { body = formatMarkdown([state.lastResult]); ext = 'md'; }
+    if (fmt === 'json') body = JSON.stringify(state.lastFix.before, null, 2);
+    else if (fmt === 'sarif') body = formatSarif([state.lastFix.before]);
+    else if (fmt === 'markdown') { body = formatMarkdown([state.lastFix.before]); ext = 'md'; }
     const blob = new Blob([body], { type: 'text/plain;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
@@ -528,7 +566,9 @@ function init() {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && state.view === 'text') {
       if (!$('fixBtn').disabled) $('fixBtn').click();
     } else if (e.key === 'Escape') {
+      $('settings').open = false;
       state.selectedIndex = -1;
+      setEditorMode('edit');
       runTextAudit();
     }
   });
@@ -538,9 +578,13 @@ function init() {
   $('icsInput').addEventListener('input', runIcsAudit);
   wireFileDrop('icsInput', 'icsFileInput', runIcsAudit);
 
+  $('separator').addEventListener('change', runCsvAudit);
   $('csvInput').value = SAMPLE_CSV;
   $('csvInput').addEventListener('input', runCsvAudit);
-  wireFileDrop('csvInput', 'csvFileInput', runCsvAudit);
+  wireFileDrop('csvInput', 'csvFileInput', (file) => {
+    $('separator').value = /\.tsv$/i.test(file.name) ? 'tab' : 'auto';
+    runCsvAudit();
+  });
 
   // Converter
   const optsHtml = UNIT_OPTIONS.map((u) => `<option value="${u}">${u}</option>`).join('');
@@ -561,14 +605,8 @@ function init() {
   $('rulesSearch').addEventListener('input', renderRules);
   $('rulesCategory').addEventListener('change', renderRules);
 
-  // Initial renders
-  runTextAudit();
-  runIcsAudit();
-  runCsvAudit();
-  runResolver();
-  runNumberConverter();
-  runUnitConverter();
-  renderRules();
+  // Initialise hidden tools only when their tab opens.
+  route();
 }
 
 init();

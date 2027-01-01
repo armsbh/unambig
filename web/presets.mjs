@@ -4,8 +4,27 @@
 
 export const TEXT_PRESETS = [
   {
+    id: 'review',
+    label: 'Example · Team email',
+    profile: 'india-global',
+    text: `Hi team,
+
+Let’s meet on Tuesday, July 15, 2027 to review the launch.
+
+Our proposed budget is ₹1.5 crore (1.5 million).
+The first instalment is due on 03/04/2027.
+
+Ananya`,
+  },
+  {
+    id: 'rollover',
+    label: 'Los Angeles → Unnao',
+    profile: 'india-global',
+    text: 'Friday, July 16, 2027 at 11:00 PM PDT / 11:30 AM IST.',
+  },
+  {
     id: 'launch-invite',
-    label: 'US-India launch invite (multi-bug)',
+    label: 'US–India launch invite',
     profile: 'india-global',
     refDate: '2027-01-01',
     text: `Q2 Launch Review — Please Join

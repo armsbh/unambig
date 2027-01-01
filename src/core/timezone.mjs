@@ -9,6 +9,10 @@ import { formatIsoDate, weekdayIndex, WEEKDAYS } from './calendar.mjs';
 
 /** @type {Map<string, Intl.DateTimeFormat>} */
 const formatterCache = new Map();
+// Live editing probes the same instants on each keystroke. Cache exact seconds,
+// never whole days (an offset may change mid-day). Keep only a small FIFO.
+const offsetCache = new Map();
+const OFFSET_LIMIT = 512;
 
 /**
  * Gets or caches an Intl.DateTimeFormat producing exact numeric parts.
@@ -80,9 +84,15 @@ export function getLocalParts(utcMs, zone) {
  */
 export function getZoneOffsetMinutes(utcMs, zone) {
   const wholeSecMs = Math.floor(utcMs / 1000) * 1000;
+  const key = `${zone}:${wholeSecMs}`;
+  const cached = offsetCache.get(key);
+  if (cached !== undefined) return cached;
   const p = getLocalParts(wholeSecMs, zone);
   const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
-  return Math.round((asUtc - wholeSecMs) / 60_000);
+  const offset = Math.round((asUtc - wholeSecMs) / 60_000);
+  if (offsetCache.size >= OFFSET_LIMIT) offsetCache.delete(offsetCache.keys().next().value);
+  offsetCache.set(key, offset);
+  return offset;
 }
 
 /**

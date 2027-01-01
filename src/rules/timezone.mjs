@@ -8,6 +8,7 @@ import {
   formatOffset,
   formatTime12h,
   formatTime24h,
+  getLocalParts,
   getStandardOffsetMinutes,
   getZoneOffsetMinutes,
   isValidIanaZone,
@@ -142,41 +143,88 @@ export function runTimezoneRules({ masked, lineIndex, ctx, emit }) {
     });
   }
 
-  // Track which time+tz mentions had a TZ001 mismatch (so TZ005 knows!)
-  /** @type {Map<number, { expectedAbbrev: string, expectedOffset: number }>} */
-  const dstMismatchMap = new Map();
+  // Group adjacent timedZones on the same line separated only by `/`, `|`, `=`, `(`, `,`, `;`, `or`
+  /** @type {Array<typeof timedZones>} */
+  const groups = [];
+  for (const item of timedZones) {
+    const prevGroup = groups[groups.length - 1];
+    if (prevGroup) {
+      const prev = prevGroup[prevGroup.length - 1];
+      if (prev.line === item.line) {
+        const gap = masked.slice(prev.end, item.start);
+        if (/^\s*(?:\/|\||=|,|;|\(|\)|and|or|which is|equals?|i\.e\.,?)\s*$/i.test(gap)) {
+          prevGroup.push(item);
+          continue;
+        }
+      }
+    }
+    groups.push([item]);
+  }
+
+  // Resolve each dated wall clock once. On a transition date, the offset at
+  // noon can differ from the one in force when the meeting actually starts.
+  /** @type {Map<number, {
+   *   zone: string,
+   *   date: { year: number, month: number, day: number },
+   *   local: ReturnType<typeof resolveLocalTime>,
+   *   offset: number | null,
+   *   label: string
+   * }>} */
+  const wallTimes = new Map();
+  for (const group of groups) {
+    const base = group[0];
+    if (!base.anchor) continue;
+    /** @type {number | null} */
+    let instant = null;
+    for (const item of group) {
+      const upper = item.tzRaw.toUpperCase();
+      const seasonal = TZ_ABBREVS[upper]?.seasonal;
+      const isBangladesh = upper === 'BST' && ctx.regionHints.has('BD') && !ctx.regionHints.has('UK');
+      const zone = item.tzRaw.includes('/') && isValidIanaZone(item.tzRaw)
+        ? item.tzRaw
+        : isBangladesh || isNoDstException(upper, masked) ? null : seasonal?.zone;
+      if (zone) {
+        // Other audiences may be on a different date or side of the transition.
+        const date = instant === null ? base.anchor : getLocalParts(instant, zone);
+        const local = resolveLocalTime(date.year, date.month, date.day, item.clock.hour, item.clock.minute, zone);
+        const offset = instant === null ? local.offsetMinutes : getZoneOffsetMinutes(instant, zone);
+        wallTimes.set(item.start, { zone, date, local, offset, label: item.tzRaw });
+        if (item === base && local.status === 'unique') instant = local.utcMs;
+      } else if (item === base && group.length > 1) {
+        const tz = resolveTzToken(item.tzRaw, base.anchor, { regionHints: ctx.regionHints });
+        const { year, month, day } = base.anchor;
+        if (tz) instant = Date.UTC(year, month - 1, day, item.clock.hour, item.clock.minute - tz.offsetMinutes);
+      }
+    }
+  }
 
   for (const item of timedZones) {
     const upper = item.tzRaw.toUpperCase();
-    const isIana = item.tzRaw.includes('/') && isValidIanaZone(item.tzRaw);
+    const wall = wallTimes.get(item.start);
     const info = TZ_ABBREVS[upper];
 
     // --- TZ001: Seasonal DST abbreviation mismatch ---
-    if (info?.seasonal && info.seasonal.kind !== 'generic' && item.anchor && !isNoDstException(upper, masked)) {
-      const zone = info.seasonal.zone;
-      const { observesDst, standardOffset } = getStandardOffsetMinutes(zone, item.anchor.year);
+    if (info?.seasonal && info.seasonal.kind !== 'generic' && wall?.local.status === 'unique') {
+      const { zone, date, offset: actualOffset } = wall;
+      const { observesDst, standardOffset } = getStandardOffsetMinutes(zone, date.year);
       if (observesDst) {
-        const probe = Date.UTC(item.anchor.year, item.anchor.month - 1, item.anchor.day, 12, 0);
-        const actualOffset = getZoneOffsetMinutes(probe, zone);
         const actualIsDst = actualOffset > standardOffset;
         const writtenIsDst = info.seasonal.kind === 'daylight';
-        // Guard: if BST appears in Bangladesh/Dhaka context, skip UK DST check!
-        const skipBstBd = upper === 'BST' && ctx.regionHints.has('BD') && !ctx.regionHints.has('UK');
-        if (!skipBstBd && actualIsDst !== writtenIsDst) {
+        if (actualIsDst !== writtenIsDst) {
           const expectedAbbrev = info.seasonal.counterpart;
-          dstMismatchMap.set(item.start, { expectedAbbrev, expectedOffset: actualOffset });
+          wall.label = expectedAbbrev;
           emit({
             ruleId: 'TZ001',
             category: 'timezone',
             severity: 'error',
             start: item.tzStart,
             end: item.tzEnd,
-            message: `DST mismatch: on ${formatIsoDate(item.anchor.year, item.anchor.month, item.anchor.day)}, ${zone} uses ${expectedAbbrev} (${formatOffset(actualOffset)}), not ${upper}.`,
+            message: `DST mismatch: on ${formatIsoDate(date.year, date.month, date.day)}, ${zone} uses ${expectedAbbrev} (${formatOffset(actualOffset)}), not ${upper}.`,
             explanation: `Writing "${upper}" during ${actualIsDst ? 'daylight saving' : 'standard'} time shifts the instant by 60 minutes.`,
             suggestion: `Replace "${item.tzRaw}" with "${expectedAbbrev}" (${formatOffset(actualOffset)}, ${zone}).`,
             replacement: expectedAbbrev,
             autoFixable: true,
-            meta: { zone, expectedAbbrev, expectedOffset: formatOffset(actualOffset), date: formatIsoDate(item.anchor.year, item.anchor.month, item.anchor.day) },
+            meta: { zone, expectedAbbrev, expectedOffset: formatOffset(actualOffset), date: formatIsoDate(date.year, date.month, date.day) },
           });
         }
       }
@@ -211,21 +259,8 @@ export function runTimezoneRules({ masked, lineIndex, ctx, emit }) {
     }
 
     // --- TZ003 / TZ004: DST spring-forward gap & fall-back fold ---
-    const targetZone = isIana
-      ? item.tzRaw
-      : info?.seasonal
-      ? info.seasonal.zone
-      : null;
-
-    if (targetZone && item.anchor && !isNoDstException(upper, masked)) {
-      const res = resolveLocalTime(
-        item.anchor.year,
-        item.anchor.month,
-        item.anchor.day,
-        item.clock.hour,
-        item.clock.minute,
-        targetZone
-      );
+    if (wall) {
+      const { zone: targetZone, date, local: res } = wall;
       if (res.status === 'gap' && res.shiftedForward) {
         const shifted = res.shiftedForward.local;
         emit({
@@ -234,7 +269,7 @@ export function runTimezoneRules({ masked, lineIndex, ctx, emit }) {
           severity: 'error',
           start: item.start,
           end: item.end,
-          message: `Non-existent local time: "${item.timeRaw}" on ${formatIsoDate(item.anchor.year, item.anchor.month, item.anchor.day)} falls inside a DST spring-forward gap in ${targetZone}.`,
+          message: `Non-existent local time: "${item.timeRaw}" on ${formatIsoDate(date.year, date.month, date.day)} falls inside a DST spring-forward gap in ${targetZone}.`,
           explanation: `Clocks skip forward by ${res.gapMinutes} minutes; this wall-clock time literally never occurs.`,
           suggestion: `Move to a valid time such as ${formatTime24h(shifted.hour, shifted.minute)} (${formatOffset(res.shiftedForward.offsetMinutes)}) or choose an earlier hour.`,
           autoFixable: false,
@@ -249,7 +284,7 @@ export function runTimezoneRules({ masked, lineIndex, ctx, emit }) {
           severity: 'warning',
           start: item.start,
           end: item.end,
-          message: `Ambiguous local time: "${item.timeRaw}" on ${formatIsoDate(item.anchor.year, item.anchor.month, item.anchor.day)} occurs TWICE during DST fall-back in ${targetZone}.`,
+          message: `Ambiguous local time: "${item.timeRaw}" on ${formatIsoDate(date.year, date.month, date.day)} occurs TWICE during DST fall-back in ${targetZone}.`,
           explanation: `Occurs at both ${formatOffset(first.offsetMinutes)} (first) and ${formatOffset(second.offsetMinutes)} (second, 1 hour later).`,
           suggestion: `Specify an explicit UTC offset (${formatOffset(first.offsetMinutes)} or ${formatOffset(second.offsetMinutes)}) to remove ambiguity.`,
           candidates: [
@@ -264,50 +299,28 @@ export function runTimezoneRules({ masked, lineIndex, ctx, emit }) {
   }
 
   // --- TZ005 & TZ006: Cross-timezone pairing math & weekday rollover verifier ---
-  // Group adjacent timedZones on the same line separated only by `/`, `|`, `=`, `(`, `,`, `;`, `or`
-  /** @type {Array<typeof timedZones>} */
-  const groups = [];
-  for (const item of timedZones) {
-    const prevGroup = groups[groups.length - 1];
-    if (prevGroup) {
-      const prev = prevGroup[prevGroup.length - 1];
-      if (prev.line === item.line) {
-        const gap = masked.slice(prev.end, item.start);
-        if (/^\s*(?:\/|\||=|,|;|\(|\)|and|or|which is|equals?|i\.e\.,?)\s*$/i.test(gap)) {
-          prevGroup.push(item);
-          continue;
-        }
-      }
-    }
-    groups.push([item]);
-  }
-
   for (const group of groups) {
     if (group.length < 2) continue;
     const base = group[0];
     const anchor = base.anchor ?? ctx.refDate;
-    const baseMismatch = dstMismatchMap.get(base.start);
-    const baseTz = resolveTzToken(base.tzRaw, anchor, { regionHints: ctx.regionHints });
-    if (!baseTz) continue;
-
-    // Effective UTC instant of `base`: if base had a seasonal DST error (e.g. "July 15, 10 AM EST"),
-    // use the *intended* zone offset (EDT) when verifying equivalents, so we don't compound a false error
-    // on an otherwise correctly converted second time — UNLESS the second time matches literal EST!
-    const baseMinutes = base.clock.hour * 60 + base.clock.minute;
-    const baseOffsetIntended = baseMismatch ? baseMismatch.expectedOffset : baseTz.offsetMinutes;
-    const baseUtcMinutesIntended = baseMinutes - baseOffsetIntended;
-    const baseUtcMinutesLiteral = baseMinutes - baseTz.offsetMinutes;
+    const baseWall = wallTimes.get(base.start);
+    // Never rewrite a conversion that depends on a skipped or repeated clock time.
+    if (baseWall && baseWall.local.status !== 'unique') continue;
+    const baseOffset = baseWall?.offset ?? resolveTzToken(base.tzRaw, anchor, { regionHints: ctx.regionHints })?.offsetMinutes;
+    if (baseOffset == null) continue;
+    const baseLabel = baseWall?.label ?? base.tzRaw;
+    const baseUtcMinutes = base.clock.hour * 60 + base.clock.minute - baseOffset;
 
     for (let i = 1; i < group.length; i++) {
       const peer = group[i];
-      const peerTz = resolveTzToken(peer.tzRaw, anchor, { regionHints: ctx.regionHints });
-      if (!peerTz) continue;
-      if (peerTz.offsetMinutes === baseTz.offsetMinutes && peer.tzRaw.toUpperCase() === base.tzRaw.toUpperCase()) continue;
+      if (peer.tzRaw.toUpperCase() === base.tzRaw.toUpperCase()) continue;
 
-      const peerMismatch = dstMismatchMap.get(peer.start);
-      const peerOffset = peerMismatch ? peerMismatch.expectedOffset : peerTz.offsetMinutes;
-      const expectedLocalIntended = baseUtcMinutesIntended + peerOffset;
-      const expectedLocalLiteral = baseUtcMinutesLiteral + peerTz.offsetMinutes;
+      const peerWall = wallTimes.get(peer.start);
+      if (peerWall && peerWall.local.status !== 'unique') continue;
+      const peerOffset = peerWall?.offset ?? resolveTzToken(peer.tzRaw, anchor, { regionHints: ctx.regionHints })?.offsetMinutes;
+      if (peerOffset == null) continue;
+      const peerLabel = peerWall?.label ?? peer.tzRaw;
+      const expectedLocal = baseUtcMinutes + peerOffset;
 
       const peerWrittenMinutes = peer.clock.hour * 60 + peer.clock.minute;
 
@@ -317,12 +330,7 @@ export function runTimezoneRules({ masked, lineIndex, ctx, emit }) {
         return d;
       };
 
-      const errIntended = modDiff(peerWrittenMinutes, expectedLocalIntended);
-      // Always verify against the zone's actual seasonal offset on the anchor date so that
-      // TZ001 (EST -> EDT) and TZ005 (peer time) converge to the exact fixed point in ONE pass.
-      const err = errIntended;
-      const expectedLocal = expectedLocalIntended;
-
+      const err = modDiff(peerWrittenMinutes, expectedLocal);
       if (Math.abs(err) >= 1) {
         const expectedTime = formatLike(expectedLocal, peer.clock.is12h);
         const dayShift = Math.floor(expectedLocal / 1440);
@@ -337,12 +345,12 @@ export function runTimezoneRules({ masked, lineIndex, ctx, emit }) {
           severity: 'error',
           start: peer.timeStart,
           end: peer.timeEnd,
-          message: `Cross-timezone math error: ${base.timeRaw} ${base.tzRaw} equals ${expectedTime}${shiftText} ${peer.tzRaw}, not ${peer.timeRaw} ${peer.tzRaw} (off by ${errLabel}).`,
-          explanation: `On ${formatIsoDate(anchor.year, anchor.month, anchor.day)}, ${base.tzRaw} is ${formatOffset(baseOffsetIntended)} and ${peer.tzRaw} is ${formatOffset(peerOffset)}.`,
+          message: `Cross-timezone math error: ${base.timeRaw} ${baseLabel} equals ${expectedTime}${shiftText} ${peerLabel}, not ${peer.timeRaw} ${peer.tzRaw} (off by ${errLabel}).`,
+          explanation: `On ${formatIsoDate(anchor.year, anchor.month, anchor.day)}, ${baseLabel} is ${formatOffset(baseOffset)} and ${peerLabel} is ${formatOffset(peerOffset)}.`,
           suggestion: `Change "${peer.timeRaw}" to "${expectedTime}"${shiftText}.`,
           replacement: expectedTime,
           autoFixable: true,
-          meta: { base: `${base.timeRaw} ${base.tzRaw}`, expected: `${expectedTime} ${peer.tzRaw}`, diffMinutes: err },
+          meta: { base: `${base.timeRaw} ${base.tzRaw}`, expected: `${expectedTime} ${peerLabel}`, diffMinutes: err },
         });
       } else {
         // --- TZ006: Check weekday/day rollover ---

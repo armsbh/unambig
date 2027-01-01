@@ -1,7 +1,7 @@
 {
   "name": "unambig",
   "version": "1.0.0",
-  "description": "Zero-dependency, deterministic linter and canonicalizer for silent date, weekday, DST, timezone-math, number, Indian-scale, currency, unit, and commitment ambiguities.",
+  "description": "Check dates, time zones, Indian and international amounts, and units in text, invites and spreadsheets. Runs locally in the browser and Node.js.",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -56,5 +56,11 @@
     "i18n",
     "sarif",
     "zero-dependency"
-  ]
+  ],
+  "homepage": "https://armsb.sheshlabs.com/unambig/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/armsbh/unambig.git"
+  },
+  "author": "Ananya Raj Mohan Singh Bhadauriya (https://armsb.sheshlabs.com/)"
 }

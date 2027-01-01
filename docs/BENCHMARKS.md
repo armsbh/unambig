@@ -1,6 +1,6 @@
-# Benchmarks & Honest Evaluation
+# Benchmark scope and results
 
-Measured on Windows 11, Node.js `v26.14.0`, running `node benchmarks/eval.mjs` against the hand-labeled corpus in [corpus.mjs](../benchmarks/corpus.mjs).
+The original v1.0.0 measurements were recorded on Windows 11, Node.js `v26.14.0`, running `node benchmarks/eval.mjs` against the hand-labeled corpus in [corpus.mjs](../benchmarks/corpus.mjs).
 
 ## Results (v1.0.0)
 
@@ -18,7 +18,9 @@ Measured on Windows 11, Node.js `v26.14.0`, running `node benchmarks/eval.mjs` a
 | Latency (p50 / p95) | 0.13 ms / 2.72 ms |
 | Throughput | ~2,015 docs/sec (~0.50 ms/doc) |
 
-## Caveats & Honest Limitations
+The 68 inputs specify **80 assertions**. Each expected or forbidden rule ID is checked once per input. An unrelated rule firing on that input does not affect the score. The suite does not measure suggested edits, calendar files or CSV imports. Run `npm run bench` for timings on your current runtime. The throughput loop repeats one draft 500 times, so it benefits from the time zone offset cache. It represents repeated checks while editing, and timings will differ for a batch of unrelated files.
+
+## Limitations
 
 These numbers measure our **controlled 68-case corpus**, not unconstrained web prose. Real-world edge cases we explicitly acknowledge and plan to expand:
 

@@ -3,136 +3,122 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>unambig: Catch silent date, timezone, number &amp; unit ambiguities</title>
-  <link rel="stylesheet" href="/web/styles.css" />
+  <title>unambig · Check dates, time zones and numbers | ARMSB</title>
+  <meta name="description" content="Check a draft, calendar invite or spreadsheet for conflicting dates, time zones, units and amounts. Free, open source and processed in your browser." />
+  <link rel="canonical" href="https://armsb.sheshlabs.com/unambig/" />
+  <meta property="og:url" content="https://armsb.sheshlabs.com/unambig/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:description" content="Check a draft, calendar invite or spreadsheet for conflicting dates, time zones, units and amounts in your browser." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta property="og:title" content="unambig · A second look before you send" />
+  <meta property="og:image" content="https://armsb.sheshlabs.com/social/work-unambig.jpg" />
+  <link rel="icon" href="./web/mark.svg" />
+  <link rel="stylesheet" href="./web/styles.css" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"unambig","url":"https://armsb.sheshlabs.com/unambig/","author":{"@type":"Person","name":"Ananya Raj Mohan Singh Bhadauriya","url":"https://armsb.sheshlabs.com/"},"applicationCategory":"UtilitiesApplication","operatingSystem":"Any","offers":{"@type":"Offer","price":"0","priceCurrency":"INR"}}</script>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-left">
-      <a class="wordmark" href="#text" id="brandLink">
-        <span class="wordmark-mark" aria-hidden="true"></span>
-        <span>unambig</span>
-      </a>
-      <nav class="nav-tabs" role="tablist" aria-label="Workspace mode">
-        <button class="nav-tab" role="tab" data-view="text" aria-selected="true">Text</button>
-        <button class="nav-tab" role="tab" data-view="ics" aria-selected="false">Calendar (.ics)</button>
-        <button class="nav-tab" role="tab" data-view="csv" aria-selected="false">Table (.csv)</button>
-        <button class="nav-tab" role="tab" data-view="convert" aria-selected="false">Converter</button>
-        <button class="nav-tab" role="tab" data-view="rules" aria-selected="false">Rules</button>
-      </nav>
-    </div>
-
-    <div class="topbar-right">
-      <label class="inline-field">
-        <span>Profile</span>
-        <select id="profileSelect" aria-label="Rule profile">
-          <option value="relaxed">Relaxed</option>
-          <option value="balanced">Balanced</option>
-          <option value="india-global" selected>India + Global</option>
-          <option value="strict">Strict</option>
-        </select>
-      </label>
-      <label class="inline-field">
-        <span>Ref</span>
-        <input type="date" id="refDateInput" value="2027-01-01" aria-label="Reference date" />
-      </label>
-      <button class="icon-btn" id="themeToggle" type="button" title="Toggle light/dark theme" aria-label="Toggle theme">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="12" r="4"></circle>
-          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-        </svg>
-      </button>
-    </div>
+  <header>
+    <a class="wordmark" aria-label="ARMSB home" href="https://armsb.sheshlabs.com/">ARMSB<sup>✳</sup></a>
+    <a class="about" href="https://armsb.sheshlabs.com/work/unambig/">About the project</a>
+    <a href="https://github.com/armsbh/unambig">GitHub ↗</a>
+    <button id="themeToggle" type="button" aria-label="Switch theme">
+      <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>
+      <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+    </button>
   </header>
 
   <main>
-    <!-- Live Text / Markdown Workbench -->
-    <section class="view active" id="view-text" aria-label="Text workbench">
+    <div class="intro">
+      <div>
+        <h1>unambig<span>.</span></h1>
+        <p>Catch conflicting dates, time zones and amounts before you send.</p>
+      </div>
+      <img src="./web/meridians.svg" width="244" height="112" alt="" />
+    </div>
+    <nav aria-label="Tools">
+      <a class="nav-tab" id="text" href="#text" data-view="text" aria-current="page">Text</a>
+      <a class="nav-tab" id="ics" href="#ics" data-view="ics">Calendar</a>
+      <a class="nav-tab" id="csv" href="#csv" data-view="csv">CSV</a>
+      <a class="nav-tab" id="convert" href="#convert" data-view="convert">Converter</a>
+      <a class="nav-tab" id="rules" href="#rules" data-view="rules">Rules</a>
+      <span class="privacy"><svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg> Checked locally in your browser</span>
+    </nav>
+    <noscript>This tool uses JavaScript to check text on your device. Enable it or use the CLI on GitHub.</noscript>
+    <section class="view active" id="view-text" aria-label="Text checker">
       <div class="workbench">
         <div class="editor-pane">
           <div class="toolbar">
-            <div class="toolbar-group">
-              <label class="inline-field">
-                <span>Sample</span>
-                <select id="presetSelect" aria-label="Load sample scenario"></select>
-              </label>
-              <label class="inline-field">
-                <span>Dates</span>
-                <select id="dateOrderSelect" aria-label="Default date order">
-                  <option value="auto" selected>Auto</option>
-                  <option value="dmy">DD/MM</option>
-                  <option value="mdy">MM/DD</option>
-                </select>
-              </label>
-              <div class="segmented" role="group" aria-label="Editor view">
-                <button type="button" id="modeEditBtn" aria-pressed="true">Edit</button>
-                <button type="button" id="modeDiffBtn" aria-pressed="false">Diff</button>
+            <select id="presetSelect" aria-label="Load example"></select>
+            <button id="clearBtn">Clear</button>
+            <details id="settings">
+              <summary><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m5 0h9M3 17h9m5 0h4"/><circle cx="9.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg> Settings</summary>
+              <div class="settings-body">
+                <label>Rule profile
+                  <select id="profileSelect">
+                    <option value="relaxed">Relaxed</option>
+                    <option value="balanced">Balanced</option>
+                    <option value="india-global" selected>India + Global</option>
+                    <option value="strict">Strict</option>
+                  </select>
+                </label>
+                <label>Date order
+                  <select id="dateOrderSelect">
+                    <option value="auto" selected>Auto</option>
+                    <option value="dmy">DD/MM</option>
+                    <option value="mdy">MM/DD</option>
+                  </select>
+                </label>
+                <label>Reference date <input type="date" id="refDateInput" /></label>
+                <div id="contextItems"></div>
               </div>
-            </div>
-            <div class="toolbar-group">
-              <select id="exportSelect" aria-label="Export report">
-                <option value="">Export...</option>
-                <option value="json">JSON report</option>
-                <option value="sarif">SARIF 2.1.0</option>
-                <option value="markdown">Markdown</option>
-              </select>
-              <button type="button" class="btn-quiet" id="copyBtn">Copy</button>
-              <button type="button" class="btn-primary" id="fixBtn">Apply safe fixes</button>
-            </div>
+            </details>
           </div>
-
           <div class="editor-stack" id="editorStack">
             <div class="editor-layer" id="highlightLayer" aria-hidden="true"></div>
-            <textarea
-              class="editor-input"
-              id="editorInput"
-              spellcheck="false"
-              aria-label="Draft text to analyze"
-              placeholder="Paste an email, invite, memo, or spec to verify dates, weekdays, DST, timezone math, Indian/Western scale, currencies, and units."
-            ></textarea>
+            <textarea class="editor-input" id="editorInput" spellcheck="false" autocomplete="off" aria-label="Draft text to analyze" placeholder="Paste an email, a message or a draft here."></textarea>
           </div>
-
-          <div class="diff-pane hidden" id="diffPane" aria-label="Unified diff of safe fixes"></div>
-
-          <div class="context-bar" id="contextBar">
-            <div class="context-items" id="contextItems"></div>
-            <span id="latencyLabel">0 ms · local</span>
+          <div class="diff-pane hidden" id="diffPane" aria-label="Suggested edits"></div>
+          <div class="actions">
+            <button id="undoBtn" hidden>Undo</button>
+            <button id="previewBtn" aria-pressed="false">Preview fixes</button>
+            <button id="copyBtn">Copy</button>
+            <button class="btn-primary" id="fixBtn">Apply fixes</button>
           </div>
         </div>
-
         <aside class="findings-pane" aria-label="Findings">
           <div class="findings-head">
-            <div class="score-block">
-              <span class="score-num score-good" id="scoreNum">100</span>
-              <span class="score-grade" id="scoreGrade">/ 100 · A</span>
-            </div>
-            <span class="counts-line" id="countsLine">0 findings</span>
-          </div>
-          <div class="findings-filter">
-            <div class="segmented" role="group" aria-label="Filter findings by severity">
-              <button type="button" data-sev="all" aria-pressed="true">All</button>
-              <button type="button" data-sev="error" aria-pressed="false">Errors</button>
-              <button type="button" data-sev="warning" aria-pressed="false">Warnings</button>
-              <button type="button" data-sev="info" aria-pressed="false">Info</button>
-            </div>
-            <span class="counts-line" id="fixableLine">0 auto-fixable</span>
+            <h2>Findings <span id="countsLine" role="status"></span></h2>
+            <select id="filterSelect" aria-label="Filter findings">
+              <option value="all">All</option>
+              <option value="error">Errors</option>
+              <option value="warning">Warnings</option>
+              <option value="info">Info</option>
+            </select>
           </div>
           <ul class="findings-list" id="findingsList"></ul>
         </aside>
       </div>
+      <div class="context-bar">
+        <span id="scoreNum"></span><span id="latencyLabel"></span>
+        <select id="exportSelect" aria-label="Export report">
+          <option value="">Export report</option>
+          <option value="json">JSON</option>
+          <option value="sarif">SARIF 2.1.0</option>
+          <option value="markdown">Markdown</option>
+        </select>
+      </div>
     </section>
-
     <!-- ICS Calendar Auditor -->
     <section class="view" id="view-ics" aria-label="iCalendar auditor">
       <div class="page-shell">
         <div class="page-head">
           <div>
-            <h1>Audit calendar invites before sending</h1>
-            <p>Drop or paste any RFC 5545 <span class="inline-mono">.ics</span> file to check floating timestamps, DST gaps and folds, invalid TZIDs, monthly recurrence skips, and titles that contradict <span class="inline-mono">DTSTART</span>.</p>
+            <h2>Check a calendar invite</h2>
+            <p>Drop or paste an <span class="inline-mono">.ics</span> file to check floating timestamps, DST gaps and folds, invalid TZIDs, monthly recurrence skips, and titles that contradict <span class="inline-mono">DTSTART</span>.</p>
           </div>
-          <label class="btn-quiet" style="cursor:pointer;">
+          <label class="btn-quiet" >
             Load .ics file
-            <input type="file" id="icsFileInput" accept=".ics,text/calendar" class="hidden" />
+            <input type="file" id="icsFileInput" accept=".ics,text/calendar" class="visually-hidden" />
           </label>
         </div>
 
@@ -154,18 +140,25 @@
       <div class="page-shell">
         <div class="page-head">
           <div>
-            <h1>Catch silent spreadsheet corruption</h1>
-            <p>Inspect <span class="inline-mono">.csv</span> or <span class="inline-mono">.tsv</span> exports for mixed date locales, decimal separator collisions, leading-zero stripping, IEEE-754 integer rounding, gene-date mutations, formula prefixes, BOM, and mojibake.</p>
+            <h2>Check a spreadsheet</h2>
+            <p>Look for mixed date formats, lost leading zeros and other spreadsheet import risks. Paste data or drop a CSV or TSV file.</p>
           </div>
-          <label class="btn-quiet" style="cursor:pointer;">
+          <label class="btn-quiet" >
             Load .csv/.tsv file
-            <input type="file" id="csvFileInput" accept=".csv,.tsv,text/csv,text/tab-separated-values" class="hidden" />
+            <input type="file" id="csvFileInput" accept=".csv,.tsv,text/csv,text/tab-separated-values" class="visually-hidden" />
           </label>
         </div>
 
         <div class="split-2">
           <div class="drop-area">
-            <h2 class="section-heading">CSV / TSV data</h2>
+            <div class="form-row">
+              <label for="separator">Separator</label>
+              <select id="separator">
+                <option value="auto">Auto</option>
+                <option value="comma">Comma</option>
+                <option value="tab">Tab</option>
+              </select>
+            </div>
             <textarea class="code-textarea" id="csvInput" spellcheck="false" aria-label="CSV content"></textarea>
           </div>
           <div>
@@ -181,8 +174,8 @@
       <div class="page-shell">
         <div class="page-head">
           <div>
-            <h1>Resolve exact instants and conversions offline</h1>
-            <p>Uses your runtime IANA timezone database to catch DST gaps and folds across 400+ zones, plus exact Indian/international scale math and unit conversions.</p>
+            <h2>Convert times, numbers and units</h2>
+            <p>Compare time zones on a specific date, translate crores to millions or convert a measurement.</p>
           </div>
         </div>
 
@@ -221,8 +214,8 @@
       <div class="page-shell">
         <div class="page-head">
           <div>
-            <h1 id="rulesTitle">Rule reference</h1>
-            <p>Deterministic rules covering calendar truth, IANA DST transitions, cross-timezone arithmetic, numbering systems, currencies, units, commitments, <span class="inline-mono">.ics</span>, and <span class="inline-mono">.csv</span>.</p>
+            <h2 id="rulesTitle">Rule reference</h2>
+            <p>Search by rule, category or a word like “midnight”.</p>
           </div>
           <div class="form-row" style="margin:0;">
             <input type="text" id="rulesSearch" placeholder="Filter rules..." aria-label="Filter rules" />
@@ -246,6 +239,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="/web/app.mjs"></script>
+  <script type="module" src="./web/app.mjs"></script>
 </body>
 </html>
