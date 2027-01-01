@@ -1,0 +1,18 @@
+{
+  "profile": "balanced",
+  "dateOrder": "auto",
+  "numberFormat": "auto",
+  "defaultCurrency": "auto",
+  "audiences": ["America/New_York", "Europe/London", "Asia/Kolkata", "UTC"],
+  "ignoreRules": ["CAL008", "TZ008", "NUM005", "COM004"],
+  "ignorePaths": [
+    "node_modules/**",
+    ".git/**",
+    "examples/**",
+    "benchmarks/**",
+    "test/**",
+    "docs/PROBLEM_STATEMENT.md",
+    "docs/RULES.md",
+    "docs/BENCHMARKS.md"
+  ]
+}

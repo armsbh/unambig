@@ -1,0 +1,60 @@
+{
+  "name": "unambig",
+  "version": "1.0.0",
+  "description": "Zero-dependency, deterministic linter and canonicalizer for silent date, weekday, DST, timezone-math, number, Indian-scale, currency, unit, and commitment ambiguities.",
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.18.0"
+  },
+  "bin": {
+    "unambig": "./bin/unambig.mjs"
+  },
+  "main": "./src/index.mjs",
+  "types": "./src/types.d.ts",
+  "exports": {
+    ".": {
+      "types": "./src/types.d.ts",
+      "default": "./src/index.mjs"
+    },
+    "./ics": "./src/formats/ics.mjs",
+    "./csv": "./src/formats/csv.mjs",
+    "./calendar": "./src/core/calendar.mjs",
+    "./timezone": "./src/core/timezone.mjs",
+    "./units": "./src/core/units.mjs",
+    "./numbers": "./src/core/numbers.mjs",
+    "./rules": "./src/core/rules.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "web",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "bench": "node benchmarks/eval.mjs",
+    "dogfood": "node bin/unambig.mjs check README.md docs/ARCHITECTURE.md docs/ROADMAP.md --fail-on error",
+    "serve": "node bin/unambig.mjs serve",
+    "docs:rules": "node bin/unambig.mjs rules --format markdown > docs/RULES.md",
+    "check": "node --test test/*.test.mjs && node benchmarks/eval.mjs --check"
+  },
+  "keywords": [
+    "linter",
+    "ambiguity",
+    "timezone",
+    "dst",
+    "date",
+    "calendar",
+    "ics",
+    "csv",
+    "currency",
+    "units",
+    "lakh",
+    "crore",
+    "i18n",
+    "sarif",
+    "zero-dependency"
+  ]
+}
